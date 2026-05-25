@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Technical Event Schedule</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f4f4f4;
+            color: #333;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            color: #0056b3;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .search-container {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .search-container input {
+            width: 70%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 16px;
+            max-width: 400px;
+        }
+        .talk-schedule {
+            margin-top: 30px;
+        }
+        .talk-item, .break-item {
+            background-color: #e9ecef;
+            border-left: 5px solid #0056b3;
+            margin-bottom: 15px;
+            padding: 15px 20px;
+            border-radius: 5px;
+            display: flex;
+            align-items: flex-start;
+            gap: 20px;
+        }
+        .talk-item.hidden {
+            display: none;
+        }
+        .break-item {
+            border-left-color: #6c757d;
+            background-color: #f8f9fa;
+        }
+        .talk-time {
+            font-weight: bold;
+            color: #0056b3;
+            flex-shrink: 0;
+            width: 120px; /* Fixed width for time */
+        }
+        .break-time {
+            font-weight: bold;
+            color: #6c757d;
+            flex-shrink: 0;
+            width: 120px; /* Fixed width for time */
+        }
+        .talk-details {
+            flex-grow: 1;
+        }
+        .talk-details h3 {
+            margin-top: 0;
+            color: #0056b3;
+            margin-bottom: 5px;
+        }
+        .talk-details p {
+            margin: 5px 0;
+            line-height: 1.5;
+        }
+        .talk-details .speakers {
+            font-style: italic;
+            color: #555;
+            font-size: 0.9em;
+        }
+        .talk-details .category {
+            font-size: 0.8em;
+            background-color: #007bff;
+            color: white;
+            padding: 3px 8px;
+            border-radius: 3px;
+            margin-right: 5px;
+            display: inline-block;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Technical Event Schedule</h1>
+
+        <div class="search-container">
+            <input type="text" id="categorySearch" placeholder="Search by category (e.g., Cloud, Kubernetes)">
+        </div>
+
+        <div class="talk-schedule" id="schedule">
+            <!-- Schedule items will be loaded here by JavaScript -->
+            <p>Loading schedule...</p>
+        </div>
+    </div>
+
+    <script>
+        const eventStartTime = new Date();
+        eventStartTime.setHours(10, 0, 0, 0); // Event starts at 10:00 AM today
+
+        let talksData = [];
+
+        async function fetchTalks() {
+            try {
+                const response = await fetch('http://localhost:3000/api/talks');
+                talksData = await response.json();
+                renderSchedule();
+            } catch (error) {
+                console.error('Error fetching talks:', error);
+                document.getElementById('schedule').innerHTML = '<p>Failed to load schedule. Please ensure the backend server is running.</p>';
+            }
+        }
+
+        function formatTime(date) {
+            return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function renderSchedule(filterCategory = '') {
+            const scheduleDiv = document.getElementById('schedule');
+            scheduleDiv.innerHTML = ''; // Clear previous schedule
+
+            let currentTime = new Date(eventStartTime);
+            let talkCounter = 0;
+
+            talksData.forEach((talk, index) => {
+                const talkCategories = talk.category.map(cat => cat.toLowerCase());
+                const matchesFilter = filterCategory === '' || talkCategories.includes(filterCategory.toLowerCase());
+
+                // Add talk item
+                const talkItem = document.createElement('div');
+                talkItem.classList.add('talk-item');
+                if (!matchesFilter) {
+                    talkItem.classList.add('hidden');
+                }
+
+                const startTime = new Date(currentTime);
+                const endTime = new Date(currentTime.getTime() + talk.duration * 60 * 1000);
+
+                talkItem.innerHTML = `
+                    <div class="talk-time">
+                        ${formatTime(startTime)} - ${formatTime(endTime)}
+                    </div>
+                    <div class="talk-details">
+                        <h3>${talk.title}</h3>
+                        <p class="speakers">Speaker(s): ${talk.speakers.join(', ')}</p>
+                        <p class="description">${talk.description}</p>
+                        <div>
+                            ${talk.category.map(cat => `<span class="category">${cat}</span>`).join('')}
+                        </div>
+                    </div>
+                `;
+                scheduleDiv.appendChild(talkItem);
+                currentTime = endTime;
+
+                // Add 10-minute transition
+                if (talkCounter < talksData.length - 1) { // Only add transition between talks
+                    const transitionEndTime = new Date(currentTime.getTime() + 10 * 60 * 1000);
+                    // No need to display transition explicitly unless it's a dedicated break
+                    currentTime = transitionEndTime;
+                }
+                talkCounter++;
+
+                // Add lunch break after the third talk
+                if (talkCounter === 3) {
+                    const lunchStartTime = new Date(currentTime);
+                    const lunchEndTime = new Date(currentTime.getTime() + 60 * 60 * 1000); // 1 hour lunch
+
+                    const breakItem = document.createElement('div');
+                    breakItem.classList.add('break-item');
+                    breakItem.innerHTML = `
+                        <div class="break-time">
+                            ${formatTime(lunchStartTime)} - ${formatTime(lunchEndTime)}
+                        </div>
+                        <div class="talk-details">
+                            <h3>Lunch Break</h3>
+                            <p>Enjoy your meal!</p>
+                        </div>
+                    `;
+                    scheduleDiv.appendChild(breakItem);
+                    currentTime = lunchEndTime;
+
+                    // Add 10-minute transition after lunch if there are more talks
+                    if (talkCounter < talksData.length) {
+                         const transitionEndTime = new Date(currentTime.getTime() + 10 * 60 * 1000);
+                         currentTime = transitionEndTime;
+                    }
+                }
+            });
+        }
+
+        document.getElementById('categorySearch').addEventListener('keyup', (event) => {
+            const filter = event.target.value.trim();
+            renderSchedule(filter);
+        });
+
+        // Initial fetch and render
+        fetchTalks();
+    </script>
+</body>
+</html>
